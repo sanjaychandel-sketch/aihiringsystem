@@ -1,0 +1,528 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ===== CORE SYSTEM ENTITIES =====
+
+// User Management & Authentication
+model User {
+  id                String   @id @default(cuid())
+  email             String   @unique
+  name              String
+  role              UserRole
+  department        String?
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  // Relationships
+  managedRequisitions     Requisition[] @relation("HiringManager")
+  functionHeadRequisitions Requisition[] @relation("FunctionHead") 
+  assignedRequisitions    Requisition[] @relation("AssignedRecruiter")
+  sourcedCandidates       Candidate[]   @relation("SourcedBy")
+  interviewFeedback       InterviewFeedback[]
+  notifications           Notification[]
+  interviewPanel          InterviewPanel[] // Added the missing relation
+
+  @@map("users")
+}
+
+enum UserRole {
+  ADMIN
+  HR_LEADERSHIP
+  FUNCTION_HEAD
+  HIRING_MANAGER
+  RECRUITER
+  INTERVIEWER
+}
+
+// Requisition Entity (Job Requirements)
+model Requisition {
+  id                    String            @id @default(cuid())
+  reqApprovalDate       DateTime
+  priority              Priority
+  role                  String
+  hireType              HireType
+  costAmount            Float
+  costCurrency          Currency
+  reqStatus             RequisitionStatus
+  location              Location
+  function              FunctionArea
+  newOrBackfill         NewOrBackfill
+  backfillEmployeeName  String?
+  backfillPreviousSalary Float?
+  hiringManagerId       String
+  functionHeadId        String
+  assignedRecruiterId   String
+  jobDescription        String?
+  requiredSkills        String[]
+  preferredSkills       String[]
+  experienceLevel       String?
+  budgetApproved        Boolean          @default(false)
+  targetJoinDate        DateTime?
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+
+  // Relationships
+  hiringManager         User              @relation("HiringManager", fields: [hiringManagerId], references: [id])
+  functionHead          User              @relation("FunctionHead", fields: [functionHeadId], references: [id])
+  assignedRecruiter     User              @relation("AssignedRecruiter", fields: [assignedRecruiterId], references: [id])
+  candidates            Candidate[]
+  interviews            Interview[]
+  offers                Offer[]
+  analytics             RequisitionAnalytics?
+
+  @@map("requisitions")
+}
+
+enum Priority {
+  P0_VERY_CRITICAL
+  P1_CRITICAL
+  P2_HIGH
+  P3_MEDIUM
+  P4_LOW
+}
+
+enum HireType {
+  FULL_TIME
+  INTERN
+  CONTRACT
+  CONSULTANT
+}
+
+enum Currency {
+  INR
+  USD
+  EUR
+  GBP
+  CAD
+}
+
+enum RequisitionStatus {
+  OPEN
+  OFFERED
+  JOINED
+  HOLD
+  CANCELLED
+  CLOSED
+}
+
+enum Location {
+  INDIA
+  US
+  CANADA
+  UK
+  REMOTE
+  HYBRID
+}
+
+enum FunctionArea {
+  SALES
+  CUSTOMER_SUCCESS
+  MARKETING
+  SUPPLY
+  FINANCE_LEGAL
+  PEOPLE_CULTURE
+  PRODUCT
+  ENGINEERING
+  OPERATIONS_STRATEGY
+}
+
+enum NewOrBackfill {
+  NEW
+  BACKFILL
+}
+
+// Candidate Entity (Complete Profile)
+model Candidate {
+  id                    String         @id @default(cuid())
+  requisitionId         String
+  name                  String
+  email                 String
+  phone                 String?
+  applicationDate       DateTime
+  currentStage          CandidateStage
+  source                CandidateSource
+  resumeUrl             String?
+  resumeText            String?
+  linkedinProfile       String?
+  portfolioUrl          String?
+  currentCompany        String?
+  currentRole           String?
+  currentSalary         Float?
+  expectedSalary        Float?
+  noticePeriod          String?
+  location              String?
+  willingToRelocate     Boolean        @default(false)
+  notes                 String?
+  sourcedByUserId       String?
+  sourcedDate           DateTime?
+  overallScore          Float?
+  technicalScore        Float?
+  culturalFitScore      Float?
+  communicationScore    Float?
+  isActive              Boolean        @default(true)
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+
+  // Relationships
+  requisition           Requisition    @relation(fields: [requisitionId], references: [id])
+  sourcedBy             User?          @relation("SourcedBy", fields: [sourcedByUserId], references: [id])
+  stageHistory          StageHistory[]
+  interviews            Interview[]
+  offers                Offer[]
+  resumeAnalysis        ResumeAnalysis?
+  communications        Communication[]
+  feedback              CandidateFeedback[]
+
+  @@map("candidates")
+}
+
+enum CandidateStage {
+  APPLIED
+  SCREENING
+  PHONE_SCREEN
+  TECHNICAL_SCREEN
+  SHORTLISTED
+  INTERVIEW_ROUND_1
+  INTERVIEW_ROUND_2
+  INTERVIEW_ROUND_3
+  INTERVIEW_ROUND_4
+  FINAL_ROUND
+  HM_DECISION_PENDING
+  OFFER_PREPARATION
+  OFFER_EXTENDED
+  OFFER_NEGOTIATION
+  OFFER_ACCEPTED
+  OFFER_DECLINED
+  BACKGROUND_CHECK
+  JOINING_PROCESS
+  HIRED
+  REJECTED
+  WITHDRAWN
+  ON_HOLD
+}
+
+enum CandidateSource {
+  DIRECT_APPLICATION
+  EMPLOYEE_REFERRAL
+  LINKEDIN
+  INDEED
+  NAUKRI
+  GLASSDOOR
+  RECRUITER_SOURCED
+  UNIVERSITY_CAMPUS
+  SOCIAL_MEDIA
+  COMPANY_WEBSITE
+  JOB_FAIR
+  HEADHUNTER
+  OTHER
+}
+
+// Stage History Tracking
+model StageHistory {
+  id          String         @id @default(cuid())
+  candidateId String
+  stage       CandidateStage
+  movedAt     DateTime       @default(now())
+  movedBy     String?
+  notes       String?
+  duration    Int?           // Duration in previous stage (hours)
+
+  // Relationships
+  candidate   Candidate      @relation(fields: [candidateId], references: [id])
+
+  @@map("stage_history")
+}
+
+// Interview Management
+model Interview {
+  id              String            @id @default(cuid())
+  requisitionId   String
+  candidateId     String
+  round           InterviewRound
+  interviewType   InterviewType
+  scheduledAt     DateTime
+  duration        Int               @default(60) // minutes
+  location        String?           // Physical location or meeting link
+  status          InterviewStatus
+  overallScore    Float?
+  recommendation  InterviewDecision?
+  notes           String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  // Relationships
+  requisition     Requisition       @relation(fields: [requisitionId], references: [id])
+  candidate       Candidate         @relation(fields: [candidateId], references: [id])
+  feedback        InterviewFeedback[]
+  interviewers    InterviewPanel[]
+
+  @@map("interviews")
+}
+
+enum InterviewRound {
+  PHONE_SCREEN
+  TECHNICAL_ROUND_1
+  TECHNICAL_ROUND_2
+  TECHNICAL_ROUND_3
+  BEHAVIORAL_ROUND
+  FINAL_ROUND
+  PANEL_INTERVIEW
+  CASE_STUDY
+  PRESENTATION
+}
+
+enum InterviewType {
+  PHONE
+  VIDEO
+  IN_PERSON
+  TECHNICAL_ASSESSMENT
+  CASE_STUDY
+  PRESENTATION
+  PANEL
+}
+
+enum InterviewStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  RESCHEDULED
+  NO_SHOW
+}
+
+enum InterviewDecision {
+  STRONG_HIRE
+  HIRE
+  NO_HIRE
+  STRONG_NO_HIRE
+}
+
+// Interview Panel & Feedback
+model InterviewPanel {
+  id           String    @id @default(cuid())
+  interviewId  String
+  interviewerId String
+  role         String?   // Lead, Technical, Behavioral, etc.
+  isLead       Boolean   @default(false)
+
+  // Relationships
+  interview    Interview @relation(fields: [interviewId], references: [id])
+  interviewer  User      @relation(fields: [interviewerId], references: [id])
+
+  @@map("interview_panel")
+}
+
+model InterviewFeedback {
+  id               String            @id @default(cuid())
+  interviewId      String
+  interviewerId    String
+  overallScore     Float             // 1-10 scale
+  technicalScore   Float?
+  communicationScore Float?
+  culturalFitScore Float?
+  recommendation   InterviewDecision
+  strengths        String[]
+  weaknesses       String[]
+  detailedFeedback String?
+  submittedAt      DateTime          @default(now())
+
+  // Relationships
+  interview        Interview         @relation(fields: [interviewId], references: [id])
+  interviewer      User              @relation(fields: [interviewerId], references: [id])
+
+  @@map("interview_feedback")
+}
+
+// Offer Management
+model Offer {
+  id                  String        @id @default(cuid())
+  requisitionId       String
+  candidateId         String
+  offerAmount         Float
+  currency            Currency
+  offerType           HireType
+  joinDate            DateTime?
+  offerDate           DateTime      @default(now())
+  expiryDate          DateTime
+  status              OfferStatus
+  acceptedAt          DateTime?
+  declinedAt          DateTime?
+  withdrawnAt         DateTime?
+  declineReason       String?
+  negotiationNotes    String?
+  benefits            String?       // JSON string of benefits
+  equityAmount        Float?
+  bonusAmount         Float?
+  relocationPackage   Float?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  // Relationships
+  requisition         Requisition   @relation(fields: [requisitionId], references: [id])
+  candidate           Candidate     @relation(fields: [candidateId], references: [id])
+
+  @@map("offers")
+}
+
+enum OfferStatus {
+  DRAFT
+  PENDING_APPROVAL
+  EXTENDED
+  ACCEPTED
+  DECLINED
+  WITHDRAWN
+  EXPIRED
+  NEGOTIATING
+}
+
+// AI-Powered Resume Analysis
+model ResumeAnalysis {
+  id                  String    @id @default(cuid())
+  candidateId         String    @unique
+  overallScore        Float
+  technicalScore      Float
+  experienceScore     Float
+  educationScore      Float
+  keywordMatchScore   Float
+  strengths           String[]
+  weaknesses          String[]
+  recommendations     String[]
+  extractedSkills     String[]
+  yearsOfExperience   Float?
+  educationLevel      String?
+  analyzedAt          DateTime  @default(now())
+
+  // Relationships
+  candidate           Candidate @relation(fields: [candidateId], references: [id])
+
+  @@map("resume_analysis")
+}
+
+// Communication Tracking
+model Communication {
+  id           String            @id @default(cuid())
+  candidateId  String
+  type         CommunicationType
+  subject      String?
+  content      String
+  sentAt       DateTime          @default(now())
+  sentBy       String?
+  isRead       Boolean           @default(false)
+  readAt       DateTime?
+
+  // Relationships
+  candidate    Candidate         @relation(fields: [candidateId], references: [id])
+
+  @@map("communications")
+}
+
+enum CommunicationType {
+  EMAIL
+  SMS
+  PHONE_CALL
+  LINKEDIN_MESSAGE
+  WHATSAPP
+  SYSTEM_NOTIFICATION
+}
+
+// Candidate Feedback & Reviews
+model CandidateFeedback {
+  id          String    @id @default(cuid())
+  candidateId String
+  rating      Float     // 1-5 stars
+  feedback    String?
+  isAnonymous Boolean   @default(false)
+  submittedAt DateTime  @default(now())
+
+  // Relationships
+  candidate   Candidate @relation(fields: [candidateId], references: [id])
+
+  @@map("candidate_feedback")
+}
+
+// System Notifications
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  type      NotificationType
+  title     String
+  message   String
+  isRead    Boolean          @default(false)
+  priority  Priority         @default(P3_MEDIUM)
+  createdAt DateTime         @default(now())
+  readAt    DateTime?
+
+  // Relationships
+  user      User             @relation(fields: [userId], references: [id])
+
+  @@map("notifications")
+}
+
+enum NotificationType {
+  INTERVIEW_SCHEDULED
+  INTERVIEW_REMINDER
+  FEEDBACK_REQUIRED
+  OFFER_EXTENDED
+  OFFER_ACCEPTED
+  OFFER_DECLINED
+  CANDIDATE_MOVED_STAGE
+  SLA_VIOLATION
+  BUDGET_ALERT
+  SYSTEM_UPDATE
+}
+
+// Analytics & Reporting
+model RequisitionAnalytics {
+  id                    String      @id @default(cuid())
+  requisitionId         String      @unique
+  totalCandidates       Int         @default(0)
+  candidatesScreened    Int         @default(0)
+  candidatesInterviewed Int         @default(0)
+  offersExtended        Int         @default(0)
+  offersAccepted        Int         @default(0)
+  avgTimeToHire         Float?      // in days
+  avgTimeToFill         Float?      // in days
+  costPerHire           Float?
+  sourceEffectiveness   Json?       // JSON object with source breakdown
+  lastUpdated           DateTime    @updatedAt
+
+  // Relationships
+  requisition           Requisition @relation(fields: [requisitionId], references: [id])
+
+  @@map("requisition_analytics")
+}
+
+// System Configuration
+model SystemConfig {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  value       String
+  description String?
+  updatedAt   DateTime @updatedAt
+
+  @@map("system_config")
+}
+
+// Audit Trail
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  action     String
+  entityType String
+  entityId   String
+  oldValues  Json?
+  newValues  Json?
+  timestamp  DateTime @default(now())
+
+  @@map("audit_logs")
+}

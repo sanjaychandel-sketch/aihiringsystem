@@ -1,0 +1,9 @@
+{
+  "/_not-found/page": "app/_not-found/page.js",
+  "/page": "app/page.js",
+  "/hiring-system/hiring-view/create/page": "app/hiring-system/hiring-view/create/page.js",
+  "/hiring-system/analytics-view/page": "app/hiring-system/analytics-view/page.js",
+  "/hiring-system/hiring-view/page": "app/hiring-system/hiring-view/page.js",
+  "/hiring-system/page": "app/hiring-system/page.js",
+  "/hiring-system/recruiter-view/page": "app/hiring-system/recruiter-view/page.js"
+}
